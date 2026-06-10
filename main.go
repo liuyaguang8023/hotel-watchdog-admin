@@ -42,7 +42,15 @@ func main() {
 	r.POST("/api/login", handlers.Login(cfg))
 	r.GET("/api/logout", handlers.Logout)
 
-	// 需要认证的路由
+	// 小程序公开 API（无需认证）
+	publicAPI := r.Group("/api")
+	{
+		publicAPI.GET("/hotels", handlers.GetHotels)
+		publicAPI.GET("/hotels/:id", handlers.GetHotel)
+		publicAPI.GET("/sentiments", handlers.GetSentiments)
+	}
+
+	// 需要认证的路由（后台管理）
 	auth := r.Group("/", middleware.AuthRequired(cfg))
 	{
 		// 页面路由
@@ -64,8 +72,6 @@ func main() {
 			api.GET("/dashboard/city-distribution", handlers.GetCityDistribution)
 
 			// 酒店管理
-			api.GET("/hotels", handlers.GetHotels)
-			api.GET("/hotels/:id", handlers.GetHotel)
 			api.POST("/hotels", handlers.CreateHotel)
 			api.PUT("/hotels/:id", handlers.UpdateHotel)
 			api.DELETE("/hotels/:id", handlers.DeleteHotel)
@@ -84,7 +90,6 @@ func main() {
 			api.DELETE("/datasources/:id", handlers.DeleteDataSource)
 
 			// 舆情监控
-			api.GET("/sentiments", handlers.GetSentiments)
 			api.POST("/sentiments", handlers.CreateSentiment)
 			api.PUT("/sentiments/:id", handlers.UpdateSentiment)
 			api.DELETE("/sentiments/:id", handlers.DeleteSentiment)
