@@ -1,0 +1,191 @@
+{{ define "page-content" }}
+<h1 class="page-title">{{ .pageTitle }}</h1>
+
+<!-- 工具栏 -->
+<div class="toolbar">
+  <input class="toolbar-search" id="tableSearch" placeholder="搜索标题、酒店名、摘要..." oninput="loadData()" />
+  <select id="filterSource" onchange="loadData()">
+    <option value="">全部来源</option>
+    <option value="微博">微博</option>
+    <option value="小红书">小红书</option>
+    <option value="抖音">抖音</option>
+    <option value="新闻媒体">新闻媒体</option>
+    <option value="点评网站">点评网站</option>
+  </select>
+  <select id="filterStatus" onchange="loadData()">
+    <option value="">全部状态</option>
+    <option value="unread">未读</option>
+    <option value="reviewed">已审阅</option>
+    <option value="archived">已归档</option>
+  </select>
+  <div class="toolbar-right">
+    <button class="btn btn-secondary btn-sm" onclick="batchReview()">批量标记已审</button>
+    <button class="btn btn-primary" onclick="showCreateModal()">+ 录入负面舆情</button>
+  </div>
+</div>
+
+<!-- 舆情卡片列表 -->
+<div id="sentimentList"><div class="empty-state"><div class="spinner"></div></div></div>
+
+<div class="pagination" id="pagination"></div>
+
+<style>
+.sentiment-card {
+  background: #fff; border-radius: 12px; border: 1px solid var(--gray-100);
+  padding: 16px 20px; margin-bottom: 12px; box-shadow: var(--shadow-card);
+  transition: box-shadow .15s; cursor: pointer; position: relative;
+}
+.sentiment-card:hover { box-shadow: var(--shadow-elevated); }
+.sentiment-card.unread { border-left: 3px solid #DC2626; }
+.sentiment-card .senti-header {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 8px;
+}
+.senti-title { font-size: 15px; font-weight: 600; color: var(--gray-900); flex:1; }
+.senti-tag {
+  display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 12px;
+  font-size: 12px; font-weight: 600; white-space: nowrap;
+  background: #FEE2E2; color: #DC2626;
+}
+.senti-source {
+  display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 6px;
+  background: #DBEAFE; color: #2563EB; font-size: 11px; font-weight: 500;
+}
+.senti-meta {
+  display: flex; align-items: center; gap: 16px; font-size: 12px; color: var(--gray-500);
+  margin-bottom: 6px; flex-wrap: wrap;
+}
+.senti-summary { font-size: 14px; color: var(--gray-700); line-height: 1.6; margin-top: 8px; }
+.senti-tags-row { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.senti-keyword {
+  font-size: 11px; padding: 2px 8px; border-radius: 4px;
+  background: var(--gray-50); color: var(--gray-500);
+}
+.influence-badge {
+  display: inline-flex; align-items: center; gap: 3px;
+  font-size: 12px; font-weight: 600; color: #DC2626;
+}
+.card-actions {
+  position: absolute; top: 12px; right: 16px; display: flex; gap: 4px;
+  opacity: 0; transition: opacity .15s;
+}
+.sentiment-card:hover .card-actions { opacity: 1; }
+</style>
+
+<script>
+let currentPage = 1;
+
+function loadData() {
+  const search = document.getElementById('tableSearch').value;
+  const source = document.getElementById('filterSource').value;
+  const status = document.getElementById('filterStatus').value;
+
+  fetch(`${API}/sentiments?page=${currentPage}&page_size=15&search=${encodeURIComponent(search)}&sentiment=negative&source=${source}&status=${status}`)
+    .then(r=>r.json()).then(renderList);
+}
+
+function renderList(d) {
+  if (!d.items || d.items.length === 0) {
+    document.getElementById('sentimentList').innerHTML = '<div class="empty-state"><h3>暂无负面舆情数据</h3><p>点击右上角"录入负面舆情"添加数据</p></div>';
+    document.getElementById('pagination').innerHTML = '';
+    return;
+  }
+
+  const influenceFmt = v => v >= 10000 ? (v/10000).toFixed(1)+'万' : v.toLocaleString();
+
+  document.getElementById('sentimentList').innerHTML = d.items.map(s=>`
+    <div class="sentiment-card ${s.status==='unread'?'unread':''}" onclick="${s.status==='unread'?'markRead('+s.id+')':''}">
+      <div class="senti-header">
+        <span class="senti-tag">🔴 负面舆情</span>
+        <span class="senti-source">${s.source}</span>
+        ${s.status==='unread'?'<span style="font-size:11px;color:#DC2626;font-weight:500">● 未读</span>':''}
+      </div>
+      <div style="font-weight:500;">${s.hotel_name ? '🏨 '+s.hotel_name : ''}</div>
+      <div class="senti-title">${s.title}</div>
+      <div class="senti-meta">
+        <span>👤 ${s.author||'未知'}</span>
+        <span>🕐 ${(s.published_at||'').slice(0,16)}</span>
+        <span class="influence-badge">🔥 ${influenceFmt(s.influence)}</span>
+        ${s.status==='reviewed'?'<span style="color:var(--color-success)">✅ 已审阅</span>':''}
+        ${s.status==='archived'?'<span style="color:var(--gray-500)">📁 已归档</span>':''}
+      </div>
+      <div class="senti-summary">${s.summary||''}</div>
+      ${s.tags ? `<div class="senti-tags-row">${s.tags.split(',').map(t=>`<span class="senti-keyword">#${t.trim()}</span>`).join('')}</div>` : ''}
+      <div class="card-actions">
+        <button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();editSentiment(${s.id})">编辑</button>
+        <button class="btn btn-ghost btn-sm" style="color:var(--color-danger)" onclick="event.stopPropagation();deleteSentiment(${s.id},'${s.title.replace(/'/g,"\\'")}')">删除</button>
+      </div>
+    </div>
+  `).join('');
+
+  let pages = '';
+  for (let i=1; i<=d.total_pages; i++) {
+    pages += `<button class="page-btn ${i===d.page?'active':''}" onclick="currentPage=${i};loadData()">${i}</button>`;
+  }
+  document.getElementById('pagination').innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 0;">
+      <div class="pagination-info">共 ${d.total} 条负面舆情</div>
+      <div class="pagination-pages">${pages}</div>
+    </div>`;
+}
+
+function markRead(id) {
+  fetch(`${API}/sentiments/${id}`, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({status:'reviewed'})})
+    .then(r=>r.json()).then(()=>loadData());
+}
+
+function showCreateModal() {
+  openModal(`<h3>录入负面舆情</h3>
+    <div class="form-group"><label>标题 <span style="color:var(--color-danger)">*</span></label><input id="fTitle" /></div>
+    <div class="form-group"><label>关联酒店</label><input id="fHotelName" placeholder="输入酒店名称" /></div>
+    <div class="form-group"><label>来源</label><select id="fSource"><option value="微博">微博</option><option value="小红书">小红书</option><option value="抖音">抖音</option><option value="新闻媒体">新闻媒体</option><option value="点评网站">点评网站</option></select></div>
+    <div class="form-group"><label>摘要</label><textarea id="fSummary"></textarea></div>
+    <div class="form-group"><label>作者/来源账号</label><input id="fAuthor" /></div>
+    <div class="form-group"><label>影响力指数</label><input id="fInfluence" type="number" value="0" /></div>
+    <div class="form-group"><label>关键词标签</label><input id="fTags" placeholder="逗号分隔,如:卫生,投诉" /></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal()">取消</button>
+      <button class="btn btn-primary" onclick="doCreate()">创建</button>
+    </div>`);
+}
+
+function doCreate() {
+  const data = {
+    title: document.getElementById('fTitle').value,
+    hotel_name: document.getElementById('fHotelName').value,
+    source: document.getElementById('fSource').value,
+    sentiment: 'negative',
+    summary: document.getElementById('fSummary').value,
+    author: document.getElementById('fAuthor').value,
+    influence: parseInt(document.getElementById('fInfluence').value) || 0,
+    tags: document.getElementById('fTags').value,
+    status: 'unread'
+  };
+  if (!data.title) { showToast('请输入标题', 'error'); return; }
+  fetch(`${API}/sentiments`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)})
+    .then(r=>r.json()).then(d=>{
+      if (d.error) { showToast(d.error, 'error'); return; }
+      showToast('创建成功', 'success'); closeModal(); loadData();
+    });
+}
+
+function editSentiment(id) { openModal(`<h3>编辑舆情 #${id}</h3><div class="form-group"><label>状态</label><select id="fStatus"><option value="unread">未读</option><option value="reviewed">已审阅</option><option value="archived">已归档</option></select></div><div class="form-group"><label>关键词</label><input id="fTags" /></div><div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">取消</button><button class="btn btn-primary" onclick="doUpdate(${id})">保存</button></div>`); }
+function doUpdate(id) {
+  fetch(`${API}/sentiments/${id}`, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({status:document.getElementById('fStatus').value, tags:document.getElementById('fTags').value})})
+    .then(r=>r.json()).then(d=>{showToast('更新成功','success'); closeModal(); loadData();});
+}
+function deleteSentiment(id, title) {
+  if (!confirm(`确定删除舆情"${title}"吗？`)) return;
+  fetch(`${API}/sentiments/${id}`, {method:'DELETE'}).then(r=>r.json()).then(d=>{showToast('删除成功','success'); loadData();});
+}
+function batchReview() {
+  if (!confirm('确定将当前筛选的所有未读舆情标记为已审阅？')) return;
+  document.querySelectorAll('.sentiment-card.unread').forEach(card => {
+    const id = card.getAttribute('data-id');
+    if (id) fetch(`${API}/sentiments/${id}`, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({status:'reviewed'})});
+  });
+  setTimeout(()=>{showToast('批量审阅完成','success'); loadData();}, 500);
+}
+loadData();
+</script>
+{{ end }}
+{{ template "admin-layout" . }}

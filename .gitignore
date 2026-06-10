@@ -1,0 +1,14 @@
+# Go 编译产物
+hotel-watchdog-admin
+
+# 数据库文件
+data/
+
+# IDE
+.idea/
+.vscode/
+.DS_Store
+
+# 环境变量
+.env
+.env.local

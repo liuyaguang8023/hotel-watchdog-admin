@@ -1,0 +1,103 @@
+{{ define "page-content" }}
+<h1 class="page-title">{{ .pageTitle }}</h1>
+
+<div class="toolbar">
+  <div class="toolbar-right">
+    <button class="btn btn-primary" onclick="showCreateModal()">+ 添加数据源</button>
+  </div>
+</div>
+
+<div class="data-table-wrapper">
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>名称</th>
+        <th>类型</th>
+        <th>状态</th>
+        <th>同步频率</th>
+        <th>记录数</th>
+        <th>操作</th>
+      </tr>
+    </thead>
+    <tbody id="tableBody"><tr><td colspan="7"><div class="empty-state"><div class="spinner"></div></div></td></tr></tbody>
+  </table>
+  <div class="pagination" id="pagination"></div>
+</div>
+
+<script>
+let currentPage = 1;
+
+function loadData() {
+  fetch(`${API}/datasources?page=${currentPage}&page_size=15`).then(r=>r.json()).then(renderTable);
+}
+
+function renderTable(d) {
+  const types = {government:'政府公示', third_party:'第三方'};
+  const statusMap = {online:'<span class="status-dot status-online">在线</span>', warning:'<span class="status-dot status-warning">异常</span>', offline:'<span class="status-dot status-offline">离线</span>', pending:'<span style="color:var(--gray-500)">待接入</span>'};
+  document.getElementById('tableBody').innerHTML = d.items.length === 0
+    ? '<tr><td colspan="7"><div class="empty-state"><h3>暂无数据源</h3><p>点击右上角添加数据源</p></div></td></tr>'
+    : d.items.map(s=>`<tr>
+      <td>${s.id}</td>
+      <td style="font-weight:500">${s.name}</td>
+      <td>${types[s.source_type]||s.source_type}</td>
+      <td>${statusMap[s.status]||s.status}</td>
+      <td>${s.sync_frequency==='daily'?'每日':s.sync_frequency==='weekly'?'每周':'每月'}</td>
+      <td>${s.records_count||0}</td>
+      <td class="action-col">
+        <button class="btn btn-ghost btn-sm" onclick="editSource(${s.id})">编辑</button>
+        <button class="btn btn-ghost btn-sm" style="color:var(--color-danger)" onclick="deleteSource(${s.id},'${s.name}')">删除</button>
+      </td>
+    </tr>`).join('');
+
+  let pages = '';
+  for (let i=1; i<=d.total_pages; i++) {
+    pages += `<button class="page-btn ${i===d.page?'active':''}" onclick="currentPage=${i};loadData()">${i}</button>`;
+  }
+  document.getElementById('pagination').innerHTML = `
+    <div class="pagination-info">共 ${d.total} 条记录</div>
+    <div class="pagination-pages">${pages}</div>`;
+}
+
+function showCreateModal() {
+  openModal(`<h3>添加数据源</h3>
+    <div class="form-group"><label>名称</label><input id="fName" /></div>
+    <div class="form-group"><label>类型</label><select id="fType"><option value="government">政府公示</option><option value="third_party">第三方</option></select></div>
+    <div class="form-group"><label>URL</label><input id="fUrl" /></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal()">取消</button>
+      <button class="btn btn-primary" onclick="doCreate()">创建</button>
+    </div>`);
+}
+
+function doCreate() {
+  const data = {
+    name: document.getElementById('fName').value,
+    source_type: document.getElementById('fType').value,
+    url: document.getElementById('fUrl').value,
+    status: 'online', sync_frequency: 'daily'
+  };
+  fetch(`${API}/datasources`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)})
+    .then(r=>r.json()).then(d=>{
+      if (d.error) { showToast(d.error, 'error'); return; }
+      showToast('创建成功', 'success'); closeModal(); loadData();
+    });
+}
+
+function editSource(id) {
+  openModal(`<h3>编辑数据源</h3><div class="form-group"><label>名称</label><input id="fName" /></div><div class="form-group"><label>状态</label><select id="fStatus"><option value="online">在线</option><option value="warning">异常</option><option value="offline">离线</option></select></div><div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">取消</button><button class="btn btn-primary" onclick="doUpdate(${id})">保存</button></div>`);
+}
+function doUpdate(id) {
+  fetch(`${API}/datasources/${id}`, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name:document.getElementById('fName').value, status:document.getElementById('fStatus').value})})
+    .then(r=>r.json()).then(d=>{
+      showToast('更新成功', 'success'); closeModal(); loadData();
+    });
+}
+function deleteSource(id, name) {
+  if (!confirm(`确定删除数据源"${name}"吗？`)) return;
+  fetch(`${API}/datasources/${id}`, {method:'DELETE'}).then(r=>r.json()).then(d=>{showToast('删除成功', 'success'); loadData();});
+}
+loadData();
+</script>
+{{ end }}
+{{ template "admin-layout" . }}

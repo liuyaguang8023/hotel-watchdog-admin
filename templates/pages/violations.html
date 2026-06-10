@@ -1,0 +1,136 @@
+{{ define "page-content" }}
+<h1 class="page-title">{{ .pageTitle }}</h1>
+
+<!-- 工具栏 -->
+<div class="toolbar">
+  <input class="toolbar-search" id="tableSearch" placeholder="搜索酒店名、违规标题..." oninput="loadData()" />
+  <select id="filterCategory" onchange="loadData()"><option value="">全部类型</option><option value="safety">安全类</option><option value="hygiene">卫生类</option><option value="price">价格类</option></select>
+  <div class="toolbar-right">
+    <button class="btn btn-primary" onclick="showCreateModal()">+ 录入违规记录</button>
+  </div>
+</div>
+
+<!-- 数据表格 -->
+<div class="data-table-wrapper">
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>酒店名称</th>
+        <th>违规类型</th>
+        <th>标题</th>
+        <th class="sortable" onclick="sortTable('penalty_date')">处罚日期</th>
+        <th>处罚机构</th>
+        <th>操作</th>
+      </tr>
+    </thead>
+    <tbody id="tableBody"><tr><td colspan="7"><div class="empty-state"><div class="spinner"></div></div></td></tr></tbody>
+  </table>
+  <div class="pagination" id="pagination"></div>
+</div>
+
+<script>
+let currentPage = 1, currentSort = 'penalty_date', currentOrder = 'desc';
+
+function loadData() {
+  const search = document.getElementById('tableSearch').value;
+  const category = document.getElementById('filterCategory').value;
+  fetch(`${API}/violations?page=${currentPage}&page_size=15&search=${encodeURIComponent(search)}&category=${category}&sort=${currentSort}&order=${currentOrder}`)
+    .then(r=>r.json()).then(renderTable);
+}
+
+function renderTable(d) {
+  const cats = {safety:'安全', hygiene:'卫生', price:'价格'};
+  document.getElementById('tableBody').innerHTML = d.items.length === 0
+    ? '<tr><td colspan="7"><div class="empty-state"><h3>暂无违规记录</h3><p>点击右上角"录入违规记录"添加数据</p></div></td></tr>'
+    : d.items.map(v=>`<tr>
+      <td>${v.id}</td>
+      <td style="font-weight:500">${v.hotel_name}</td>
+      <td><span class="tag tag-${v.category}">${cats[v.category]||v.category}</span></td>
+      <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis">${v.title}</td>
+      <td>${(v.penalty_date||'').slice(0,10)}</td>
+      <td>${v.penalty_agency||'-'}</td>
+      <td class="action-col">
+        <button class="btn btn-ghost btn-sm" onclick="editViolation(${v.id})">编辑</button>
+        <button class="btn btn-ghost btn-sm" style="color:var(--color-danger)" onclick="deleteViolation(${v.id},'${v.title}')">删除</button>
+      </td>
+    </tr>`).join('');
+
+  let pages = '';
+  for (let i=1; i<=d.total_pages; i++) {
+    pages += `<button class="page-btn ${i===d.page?'active':''}" onclick="currentPage=${i};loadData()">${i}</button>`;
+  }
+  document.getElementById('pagination').innerHTML = `
+    <div class="pagination-info">共 ${d.total} 条记录，第 ${d.page}/${d.total_pages} 页</div>
+    <div class="pagination-pages">${pages}</div>`;
+}
+
+function sortTable(field) {
+  currentOrder = (currentSort===field && currentOrder==='desc') ? 'asc' : 'desc';
+  currentSort = field; loadData();
+}
+
+function showCreateModal() {
+  openModal(`<h3>录入违规记录</h3>
+    <div class="form-group"><label>酒店名称 <span style="color:var(--color-danger)">*</span></label><input id="fHotelName" /></div>
+    <div class="form-group"><label>酒店 ID <span style="color:var(--color-danger)">*</span></label><input id="fHotelId" type="number" /></div>
+    <div class="form-group"><label>违规类型</label><select id="fCategory"><option value="safety">安全类</option><option value="hygiene">卫生类</option><option value="price">价格类</option></select></div>
+    <div class="form-group"><label>标题</label><input id="fTitle" /></div>
+    <div class="form-group"><label>描述</label><textarea id="fDesc"></textarea></div>
+    <div class="form-group"><label>处罚机构</label><input id="fAgency" /></div>
+    <div class="form-group"><label>处罚日期</label><input id="fDate" type="date" /></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal()">取消</button>
+      <button class="btn btn-primary" onclick="doCreateViolation()">创建</button>
+    </div>`);
+}
+
+function doCreateViolation() {
+  const data = {
+    hotel_name: document.getElementById('fHotelName').value,
+    hotel_id: parseInt(document.getElementById('fHotelId').value) || 0,
+    category: document.getElementById('fCategory').value,
+    title: document.getElementById('fTitle').value,
+    description: document.getElementById('fDesc').value,
+    penalty_agency: document.getElementById('fAgency').value,
+    penalty_date: document.getElementById('fDate').value,
+    source_type: 'government', status: 'published'
+  };
+  if (!data.hotel_name || !data.hotel_id) { showToast('请填写酒店信息', 'error'); return; }
+  fetch(`${API}/violations`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)})
+    .then(r=>r.json()).then(d=>{
+      if (d.error) { showToast(d.error, 'error'); return; }
+      showToast('录入成功', 'success'); closeModal(); loadData();
+    });
+}
+
+function editViolation(id) {
+  openModal(`<h3>编辑违规记录 #${id}</h3>
+    <div class="form-group"><label>标题</label><input id="fTitle" /></div>
+    <div class="form-group"><label>描述</label><textarea id="fDesc"></textarea></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal()">取消</button>
+      <button class="btn btn-primary" onclick="doUpdateViolation(${id})">保存</button>
+    </div>`);
+}
+
+function doUpdateViolation(id) {
+  const data = { title: document.getElementById('fTitle').value, description: document.getElementById('fDesc').value };
+  fetch(`${API}/violations/${id}`, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)})
+    .then(r=>r.json()).then(d=>{
+      if (d.error) { showToast(d.error, 'error'); return; }
+      showToast('更新成功', 'success'); closeModal(); loadData();
+    });
+}
+
+function deleteViolation(id, title) {
+  if (!confirm(`确定删除违规记录"${title}"吗？`)) return;
+  fetch(`${API}/violations/${id}`, {method:'DELETE'}).then(r=>r.json()).then(d=>{
+    showToast('删除成功', 'success'); loadData();
+  });
+}
+
+loadData();
+</script>
+{{ end }}
+{{ template "admin-layout" . }}

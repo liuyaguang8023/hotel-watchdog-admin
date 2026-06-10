@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ .title }}</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --color-brand: #1A365D; --color-accent: #2563EB; --color-accent-hover: #1D4ED8;
+  --color-danger: #DC2626; --gray-900: #1A1A2E; --gray-700: #4A4A5A;
+  --gray-500: #8E8E9A; --gray-300: #D4D4DC; --gray-100: #F0F0F4; --gray-50: #F7F7FA;
+  --font-sans: 'Inter','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif;
+  --radius-btn: 8px; --radius-card: 12px; --shadow-card: 0 1px 3px rgba(26,26,46,0.06);
+}
+body {
+  font-family: var(--font-sans); background: #F4F5F9; display: flex;
+  align-items: center; justify-content: center; min-height: 100vh;
+}
+.login-card {
+  background: #fff; border-radius: 16px; padding: 40px; width: 380px;
+  box-shadow: 0 8px 40px rgba(26,26,46,0.10);
+}
+.login-logo { text-align: center; margin-bottom: 32px; }
+.login-logo h1 { font-size: 24px; font-weight: 700; color: var(--color-brand); }
+.login-logo p { font-size: 13px; color: var(--gray-500); margin-top: 4px; }
+.form-group { margin-bottom: 20px; }
+.form-group label { display: block; font-size: 14px; font-weight: 500; color: var(--gray-900); margin-bottom: 6px; }
+.form-group input {
+  width: 100%; height: 44px; padding: 0 14px; border: 1px solid var(--gray-300);
+  border-radius: var(--radius-btn); font-size: 15px; outline: none; transition: border .15s;
+}
+.form-group input:focus { border-color: var(--color-accent); box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
+.btn {
+  width: 100%; height: 44px; background: var(--color-accent); color: #fff;
+  border: none; border-radius: var(--radius-btn); font-size: 15px; font-weight: 600;
+  cursor: pointer; transition: background .15s;
+}
+.btn:hover { background: var(--color-accent-hover); }
+.btn:disabled { background: var(--gray-300); cursor: not-allowed; }
+.error-msg { color: var(--color-danger); font-size: 13px; margin-top: 8px; text-align: center; display: none; }
+.login-footer { text-align: center; margin-top: 24px; font-size: 12px; color: var(--gray-500); }
+</style>
+</head>
+<body>
+<div class="login-card">
+  <div class="login-logo">
+    <h1>🏨 Hotel Watchdog</h1>
+    <p>后台管理平台</p>
+  </div>
+  <form onsubmit="doLogin(event)">
+    <div class="form-group">
+      <label>用户名</label>
+      <input type="text" id="username" placeholder="请输入用户名" value="admin" autocomplete="username" />
+    </div>
+    <div class="form-group">
+      <label>密码</label>
+      <input type="password" id="password" placeholder="请输入密码" value="admin123" autocomplete="current-password" />
+    </div>
+    <button type="submit" class="btn" id="loginBtn">登 录</button>
+    <div class="error-msg" id="errorMsg"></div>
+  </form>
+  <div class="login-footer">Hotel Watchdog V1.0 · 数据指挥中心</div>
+</div>
+<script>
+function doLogin(e) {
+  e.preventDefault();
+  const btn = document.getElementById('loginBtn');
+  const err = document.getElementById('errorMsg');
+  btn.disabled = true; btn.textContent = '登录中...'; err.style.display = 'none';
+
+  fetch('/api/login', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      username: document.getElementById('username').value,
+      password: document.getElementById('password').value
+    })
+  }).then(r => r.json()).then(d => {
+    if (d.error) { err.textContent = d.error; err.style.display = 'block'; btn.disabled = false; btn.textContent = '登 录'; return; }
+    if (d.token) { document.cookie = `token=${d.token};path=/;max-age=604800`; }
+    window.location.href = '/';
+  }).catch(() => {
+    err.textContent = '网络错误，请重试'; err.style.display = 'block';
+    btn.disabled = false; btn.textContent = '登 录';
+  });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,124 @@
+{{ define "page-content" }}
+<h1 class="page-title">{{ .pageTitle }}</h1>
+
+<!-- 统计卡片 -->
+<div class="stat-grid">
+  <div class="stat-card">
+    <div class="stat-label">收录酒店数</div>
+    <div class="stat-value" id="totalHotels">-</div>
+    <div class="stat-trend up" id="trendHotels">-</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">违规记录数</div>
+    <div class="stat-value" id="totalViolations">-</div>
+    <div class="stat-trend up" id="trendViolations">-</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">月查询次数</div>
+    <div class="stat-value" id="monthlyQueries">-</div>
+    <div class="stat-trend up" id="trendQueries">-</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">数据新鲜度</div>
+    <div class="stat-value" id="dataFreshness">-</div>
+    <div class="stat-trend down" id="trendFreshness">-</div>
+  </div>
+</div>
+
+<!-- 图表区 -->
+<div class="chart-grid">
+  <div class="chart-card">
+    <div class="chart-title">近 30 天违规录入趋势</div>
+    <div class="chart-container">
+      <canvas id="trendChart"></canvas>
+    </div>
+  </div>
+  <div class="chart-card">
+    <div class="chart-title">Top 10 城市违规酒店数</div>
+    <div class="chart-container">
+      <canvas id="cityChart"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- 最近录入的违规记录 -->
+<div class="data-table-wrapper">
+  <div style="padding:16px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--gray-100);">
+    <span style="font-size:17px;font-weight:600;">最近违规记录</span>
+    <a href="/violations" class="btn btn-ghost btn-sm">查看全部 →</a>
+  </div>
+  <div id="recentViolations"><div class="empty-state"><div class="spinner"></div></div></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+let trendChart, cityChart;
+
+// 加载仪表盘数据
+fetch(`${API}/dashboard/stats`).then(r=>r.json()).then(d=>{
+  document.getElementById('totalHotels').textContent = (d.total_hotels || 0).toLocaleString();
+  document.getElementById('totalViolations').textContent = (d.total_violations || 0).toLocaleString();
+  document.getElementById('monthlyQueries').textContent = (d.monthly_queries || 0).toLocaleString();
+  document.getElementById('dataFreshness').textContent = (d.avg_data_freshness || 0) + ' h';
+  const trends = {
+    trendHotels: d.trend_hotels > 0 ? `↑ ${d.trend_hotels}%` : `↓ ${Math.abs(d.trend_hotels)}%`,
+    trendViolations: d.trend_violations > 0 ? `↑ ${d.trend_violations}%` : `↓ ${Math.abs(d.trend_violations)}%`,
+    trendQueries: d.trend_queries > 0 ? `↑ ${d.trend_queries}%` : `↓ ${Math.abs(d.trend_queries)}%`,
+    trendFreshness: d.trend_freshness < 0 ? `↓ 更快` : `↑ 变慢`
+  };
+  Object.entries(trends).forEach(([id, val]) => {
+    const el = document.getElementById(id);
+    if (el) { el.textContent = val; el.className = `stat-trend ${d[id.replace('trend_','trend_')] > 0 ? 'up' : 'down'}`; }
+  });
+  document.getElementById('trendFreshness').className = 'stat-trend ' + (d.trend_freshness < 0 ? 'down' : 'up');
+});
+
+// 违规趋势图
+fetch(`${API}/dashboard/violation-trend`).then(r=>r.json()).then(data=>{
+  const ctx = document.getElementById('trendChart').getContext('2d');
+  trendChart = new Chart(ctx, {
+    type:'line', data:{
+      labels:data.map(d=>d.date),
+      datasets:[
+        {label:'安全类', data:data.map(d=>d.safety), borderColor:'#DC2626', backgroundColor:'rgba(220,38,38,0.05)', fill:true, tension:0.3, pointRadius:1},
+        {label:'卫生类', data:data.map(d=>d.hygiene), borderColor:'#EA580C', backgroundColor:'rgba(234,88,12,0.05)', fill:true, tension:0.3, pointRadius:1},
+        {label:'价格类', data:data.map(d=>d.price), borderColor:'#CA8A04', backgroundColor:'rgba(202,138,4,0.05)', fill:true, tension:0.3, pointRadius:1}
+      ]
+    },
+    options:{responsive:true, maintainAspectRatio:false, plugins:{legend:{position:'bottom'}}}
+  });
+});
+
+// 城市分布图
+fetch(`${API}/dashboard/city-distribution`).then(r=>r.json()).then(data=>{
+  const ctx = document.getElementById('cityChart').getContext('2d');
+  cityChart = new Chart(ctx, {
+    type:'bar', data:{
+      labels:data.map(d=>d.city),
+      datasets:[{label:'违规酒店数', data:data.map(d=>d.count), backgroundColor:'#2563EB', borderRadius:4}]
+    },
+    options:{responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}}
+  });
+});
+
+// 最近违规记录
+fetch(`${API}/violations?page_size=5`).then(r=>r.json()).then(d=>{
+  if (!d.items || d.items.length === 0) {
+    document.getElementById('recentViolations').innerHTML = '<div class="empty-state"><h3>暂无违规记录</h3></div>';
+    return;
+  }
+  const cats = {safety:'安全', hygiene:'卫生', price:'价格'};
+  document.getElementById('recentViolations').innerHTML = `
+    <table class="data-table">
+      <thead><tr><th>酒店名称</th><th>违规类型</th><th>处罚日期</th><th>处罚机构</th></tr></thead>
+      <tbody>${d.items.map(v=>`<tr>
+        <td>${v.hotel_name}</td>
+        <td><span class="tag tag-${v.category}">${cats[v.category]||v.category}</span></td>
+        <td>${(v.penalty_date||'').slice(0,10)}</td>
+        <td>${v.penalty_agency||'-'}</td>
+      </tr>`).join('')}</tbody>
+    </table>`;
+});
+</script>
+{{ end }}
+{{ template "admin-layout" . }}
