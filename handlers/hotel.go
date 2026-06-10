@@ -50,6 +50,11 @@ func GetHotels(c *gin.Context) {
 	if status != "" {
 		query = query.Where("status = ?", status)
 	}
+	// 舆情筛选：按舆情类型过滤酒店
+	sentiment := c.Query("sentiment")
+	if sentiment != "" {
+		query = query.Where("id IN (SELECT DISTINCT hotel_id FROM sentiments WHERE hotel_id > 0 AND sentiment = ?)", sentiment)
+	}
 
 	var total int64
 	query.Count(&total)
@@ -69,7 +74,7 @@ func GetHotels(c *gin.Context) {
 	})
 }
 
-// GetHotel 获取单个酒店详情
+// GetHotel 获取单个酒店详情（含舆情记录）
 func GetHotel(c *gin.Context) {
 	id := c.Param("id")
 	var hotel models.Hotel
@@ -78,13 +83,13 @@ func GetHotel(c *gin.Context) {
 		return
 	}
 
-	// 获取该酒店的违规记录
-	var violations []models.Violation
-	database.DB.Where("hotel_id = ?", id).Order("penalty_date DESC").Find(&violations)
+	// 获取该酒店的舆情记录
+	var sentiments []models.Sentiment
+	database.DB.Where("hotel_id = ?", id).Order("published_at DESC").Find(&sentiments)
 
 	c.JSON(http.StatusOK, gin.H{
 		"hotel":      hotel,
-		"violations": violations,
+		"sentiments": sentiments,
 	})
 }
 

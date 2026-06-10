@@ -39,7 +39,7 @@ function loadData() {
   const search = document.getElementById('tableSearch').value;
   const city = document.getElementById('filterCity').value;
   const status = document.getElementById('filterStatus').value;
-  fetch(`${API}/hotels?page=${currentPage}&page_size=15&search=${encodeURIComponent(search)}&city=${city}&status=${status}&sort=${currentSort}&order=${currentOrder}`)
+  apiFetch(`/hotels?page=${currentPage}&page_size=15&search=${encodeURIComponent(search)}&city=${city}&status=${status}&sort=${currentSort}&order=${currentOrder}`)
     .then(r=>r.json()).then(renderTable);
 }
 
@@ -97,7 +97,7 @@ function doCreateHotel() {
     status: 'active'
   };
   if (!data.name) { showToast('请输入酒店名称', 'error'); return; }
-  fetch(`${API}/hotels`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)})
+  apiFetch(`/hotels`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)})
     .then(r=>r.json()).then(d=>{
       if (d.error) { showToast(d.error, 'error'); return; }
       showToast('创建成功', 'success'); closeModal(); loadData();
@@ -105,7 +105,7 @@ function doCreateHotel() {
 }
 
 function editHotel(id) {
-  fetch(`${API}/hotels/${id}`).then(r=>r.json()).then(data=>{
+  apiFetch(`/hotels/${id}`).then(r=>r.json()).then(data=>{
     const h = data.hotel;
     openModal(`<h3>编辑酒店</h3>
       <div class="form-group"><label>酒店名称</label><input id="fName" value="${h.name||''}" /></div>
@@ -128,7 +128,7 @@ function doUpdateHotel(id) {
     city: document.getElementById('fCity').value,
     status: document.getElementById('fStatus').value
   };
-  fetch(`${API}/hotels/${id}`, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)})
+  apiFetch(`/hotels/${id}`, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)})
     .then(r=>r.json()).then(d=>{
       if (d.error) { showToast(d.error, 'error'); return; }
       showToast('更新成功', 'success'); closeModal(); loadData();
@@ -137,7 +137,7 @@ function doUpdateHotel(id) {
 
 function deleteHotel(id, name) {
   if (!confirm(`确定删除酒店"${name}"吗？此操作不可恢复。`)) return;
-  fetch(`${API}/hotels/${id}`, {method:'DELETE'}).then(r=>r.json()).then(d=>{
+  apiFetch(`/hotels/${id}`, {method:'DELETE'}).then(r=>r.json()).then(d=>{
     showToast('删除成功', 'success'); loadData();
   });
 }

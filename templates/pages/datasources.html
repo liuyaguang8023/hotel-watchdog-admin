@@ -29,7 +29,7 @@
 let currentPage = 1;
 
 function loadData() {
-  fetch(`${API}/datasources?page=${currentPage}&page_size=15`).then(r=>r.json()).then(renderTable);
+  apiFetch(`/datasources?page=${currentPage}&page_size=15`).then(r=>r.json()).then(renderTable);
 }
 
 function renderTable(d) {
@@ -77,7 +77,7 @@ function doCreate() {
     url: document.getElementById('fUrl').value,
     status: 'online', sync_frequency: 'daily'
   };
-  fetch(`${API}/datasources`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)})
+  apiFetch(`/datasources`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)})
     .then(r=>r.json()).then(d=>{
       if (d.error) { showToast(d.error, 'error'); return; }
       showToast('创建成功', 'success'); closeModal(); loadData();
@@ -88,14 +88,14 @@ function editSource(id) {
   openModal(`<h3>编辑数据源</h3><div class="form-group"><label>名称</label><input id="fName" /></div><div class="form-group"><label>状态</label><select id="fStatus"><option value="online">在线</option><option value="warning">异常</option><option value="offline">离线</option></select></div><div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">取消</button><button class="btn btn-primary" onclick="doUpdate(${id})">保存</button></div>`);
 }
 function doUpdate(id) {
-  fetch(`${API}/datasources/${id}`, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name:document.getElementById('fName').value, status:document.getElementById('fStatus').value})})
+  apiFetch(`/datasources/${id}`, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name:document.getElementById('fName').value, status:document.getElementById('fStatus').value})})
     .then(r=>r.json()).then(d=>{
       showToast('更新成功', 'success'); closeModal(); loadData();
     });
 }
 function deleteSource(id, name) {
   if (!confirm(`确定删除数据源"${name}"吗？`)) return;
-  fetch(`${API}/datasources/${id}`, {method:'DELETE'}).then(r=>r.json()).then(d=>{showToast('删除成功', 'success'); loadData();});
+  apiFetch(`/datasources/${id}`, {method:'DELETE'}).then(r=>r.json()).then(d=>{showToast('删除成功', 'success'); loadData();});
 }
 loadData();
 </script>

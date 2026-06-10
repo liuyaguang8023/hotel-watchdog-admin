@@ -44,11 +44,6 @@ func AuthRequired(cfg *config.Config) gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		if path == "/" {
-			c.Redirect(http.StatusFound, "/login")
-			c.Abort()
-			return
-		}
 
 		// 从 Cookie 或 Header 获取 token
 		tokenStr := ""

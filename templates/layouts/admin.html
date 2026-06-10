@@ -415,23 +415,48 @@ body { font-family:var(--font-sans); font-size:14px; line-height:1.6; color:var(
 // ===== 全局工具函数 =====
 const API = '/api';
 
+// 统一 fetch 封装：自动带 token（httpOnly cookie + localStorage 回退）
+function apiFetch(path, options) {
+  options = options || {};
+  options.headers = options.headers || {};
+  // 带上 content-type 默认值
+  if (!options.headers['Content-Type'] && options.method && options.method !== 'GET') {
+    options.headers['Content-Type'] = 'application/json';
+  }
+  // 从 localStorage 带 token 作为 header（兜底 httpOnly cookie 的时序问题）
+  var token = localStorage.getItem('token');
+  if (token) {
+    options.headers['Authorization'] = 'Bearer ' + token;
+  }
+  return fetch(API + path, options).then(function(r) {
+    if (r.status === 401) {
+      localStorage.removeItem('token');
+      window.location.href = '/login';
+      throw new Error('unauthorized');
+    }
+    return r;
+  });
+}
+
 function toggleSidebar() {
   document.getElementById('sidebar').classList.toggle('collapsed');
 }
 
 function logout() {
-  fetch('/api/logout').then(() => window.location.href = '/login');
+  localStorage.removeItem('token');
+  fetch('/api/logout').then(function() { window.location.href = '/login'; });
 }
 
 // Toast 通知
-function showToast(msg, type = 'info') {
-  const container = document.getElementById('toastContainer');
-  const icons = { success:'✅', error:'❌', info:'ℹ️' };
-  const toast = document.createElement('div');
-  toast.className = `toast toast-${type}`;
-  toast.innerHTML = `<span class="toast-icon">${icons[type]}</span><span>${msg}</span><button class="toast-close" onclick="this.parentElement.remove()">✕</button>`;
+function showToast(msg, type) {
+  type = type || 'info';
+  var container = document.getElementById('toastContainer');
+  var icons = { success:'✅', error:'❌', info:'ℹ️' };
+  var toast = document.createElement('div');
+  toast.className = 'toast toast-' + type;
+  toast.innerHTML = '<span class="toast-icon">' + icons[type] + '</span><span>' + msg + '</span><button class="toast-close" onclick="this.parentElement.remove()">✕</button>';
   container.appendChild(toast);
-  setTimeout(() => toast.remove(), 4000);
+  setTimeout(function() { toast.remove(); }, 4000);
 }
 
 // 模态框
@@ -447,10 +472,10 @@ document.getElementById('modalOverlay').addEventListener('click', function(e) {
 });
 
 // 批量选择
-let selectedIds = new Set();
+var selectedIds = new Set();
 function toggleSelectAll(cb) {
-  const checkboxes = document.querySelectorAll('.row-checkbox');
-  checkboxes.forEach(c => { c.checked = cb.checked; updateSelection(c); });
+  var checkboxes = document.querySelectorAll('.row-checkbox');
+  checkboxes.forEach(function(c) { c.checked = cb.checked; updateSelection(c); });
 }
 function updateSelection(cb) {
   if (cb.checked) selectedIds.add(parseInt(cb.value));
@@ -458,44 +483,45 @@ function updateSelection(cb) {
   updateBulkBar();
 }
 function updateBulkBar() {
-  const bar = document.getElementById('bulkBar');
-  const count = document.getElementById('bulkCount');
-  count.textContent = `已选择 ${selectedIds.size} 项`;
+  var bar = document.getElementById('bulkBar');
+  var count = document.getElementById('bulkCount');
+  count.textContent = '已选择 ' + selectedIds.size + ' 项';
   bar.classList.toggle('show', selectedIds.size > 0);
 }
 function clearSelection() {
   selectedIds.clear();
-  document.querySelectorAll('.row-checkbox').forEach(c => c.checked = false);
-  document.getElementById('selectAll').checked = false;
+  document.querySelectorAll('.row-checkbox').forEach(function(c) { c.checked = false; });
+  var sa = document.getElementById('selectAll');
+  if (sa) sa.checked = false;
   updateBulkBar();
 }
 function getSelectedIds() { return Array.from(selectedIds); }
 
 // 批量删除
 function batchDelete() {
-  const ids = getSelectedIds();
+  var ids = getSelectedIds();
   if (ids.length === 0) return;
-  if (!confirm(`确定要删除选中的 ${ids.length} 条记录吗？此操作不可恢复。`)) return;
-  fetch(`${API}/hotels/batch-delete`, {
-    method:'POST', headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({ids})
-  }).then(r => r.json()).then(d => {
+  if (!confirm('确定要删除选中的 ' + ids.length + ' 条记录吗？此操作不可恢复。')) return;
+  apiFetch('/hotels/batch-delete', {
+    method:'POST',
+    body:JSON.stringify({ids: ids})
+  }).then(function(r) { return r.json(); }).then(function(d) {
     showToast(d.message || '删除成功', 'success');
     clearSelection();
     location.reload();
   });
 }
 
-// 加载侧边栏数字
-fetch(`${API}/dashboard/stats`).then(r=>r.json()).then(d=>{
+// 加载侧边栏数字（加错误处理）
+apiFetch('/dashboard/stats').then(function(r) { return r.json(); }).then(function(d) {
   document.getElementById('hotelCount').textContent = d.total_hotels || 0;
   document.getElementById('violationCount').textContent = d.total_violations || 0;
-});
+}).catch(function() {});
 // 加载未读舆情数
-fetch(`${API}/sentiments?page_size=1&status=unread`).then(r=>r.json()).then(d=>{
-  const badge = document.getElementById('sentimentUnread');
+apiFetch('/sentiments?page_size=1&status=unread').then(function(r) { return r.json(); }).then(function(d) {
+  var badge = document.getElementById('sentimentUnread');
   if (badge) { badge.textContent = d.total || 0; if (d.total===0) badge.style.display='none'; }
-});
+}).catch(function() {});
 </script>
 </body>
 </html>

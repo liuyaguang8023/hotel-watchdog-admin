@@ -35,7 +35,7 @@ let currentPage = 1, currentSort = 'penalty_date', currentOrder = 'desc';
 function loadData() {
   const search = document.getElementById('tableSearch').value;
   const category = document.getElementById('filterCategory').value;
-  fetch(`${API}/violations?page=${currentPage}&page_size=15&search=${encodeURIComponent(search)}&category=${category}&sort=${currentSort}&order=${currentOrder}`)
+  apiFetch(`/violations?page=${currentPage}&page_size=15&search=${encodeURIComponent(search)}&category=${category}&sort=${currentSort}&order=${currentOrder}`)
     .then(r=>r.json()).then(renderTable);
 }
 
@@ -97,7 +97,7 @@ function doCreateViolation() {
     source_type: 'government', status: 'published'
   };
   if (!data.hotel_name || !data.hotel_id) { showToast('请填写酒店信息', 'error'); return; }
-  fetch(`${API}/violations`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)})
+  apiFetch(`/violations`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)})
     .then(r=>r.json()).then(d=>{
       if (d.error) { showToast(d.error, 'error'); return; }
       showToast('录入成功', 'success'); closeModal(); loadData();
@@ -116,7 +116,7 @@ function editViolation(id) {
 
 function doUpdateViolation(id) {
   const data = { title: document.getElementById('fTitle').value, description: document.getElementById('fDesc').value };
-  fetch(`${API}/violations/${id}`, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)})
+  apiFetch(`/violations/${id}`, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)})
     .then(r=>r.json()).then(d=>{
       if (d.error) { showToast(d.error, 'error'); return; }
       showToast('更新成功', 'success'); closeModal(); loadData();
@@ -125,7 +125,7 @@ function doUpdateViolation(id) {
 
 function deleteViolation(id, title) {
   if (!confirm(`确定删除违规记录"${title}"吗？`)) return;
-  fetch(`${API}/violations/${id}`, {method:'DELETE'}).then(r=>r.json()).then(d=>{
+  apiFetch(`/violations/${id}`, {method:'DELETE'}).then(r=>r.json()).then(d=>{
     showToast('删除成功', 'success'); loadData();
   });
 }
