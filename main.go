@@ -99,7 +99,7 @@ func main() {
 
 	// 启动服务
 	log.Printf("Hotel Watchdog 管理后台启动于 http://localhost%s", cfg.ServerAddr)
-	log.Printf("默认账号: admin / admin123")
+	log.Printf("默认管理员密码请通过环境变量 ADMIN_PASSWORD 设置")
 	if err := r.Run(cfg.ServerAddr); err != nil {
 		log.Fatalf("启动失败: %v", err)
 	}

@@ -9,9 +9,12 @@ type Config struct {
 }
 
 func Load() *Config {
+	if os.Getenv("JWT_SECRET") == "" {
+		panic("JWT_SECRET environment variable is required")
+	}
 	return &Config{
 		ServerAddr: getEnv("SERVER_ADDR", ":8080"),
-		JWTSecret:  getEnv("JWT_SECRET", "hotel-watchdog-secret-key-2024"),
+		JWTSecret:  os.Getenv("JWT_SECRET"),
 		DBPath:     getEnv("DB_PATH", "data/hotel-watchdog.db"),
 	}
 }

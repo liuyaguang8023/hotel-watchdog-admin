@@ -53,14 +53,16 @@ func seed() {
 	var count int64
 	DB.Model(&models.User{}).Where("username = ?", "admin").Count(&count)
 	if count == 0 {
-		hash, _ := bcrypt.GenerateFromPassword([]byte("admin123"), bcrypt.DefaultCost)
-		DB.Create(&models.User{
-			Username: "admin",
-			Password: string(hash),
-			RealName: "系统管理员",
-			Role:     "admin",
-			Status:   "active",
-		})
+		if adminPwd := os.Getenv("ADMIN_PASSWORD"); adminPwd != "" {
+			hash, _ := bcrypt.GenerateFromPassword([]byte(adminPwd), bcrypt.DefaultCost)
+			DB.Create(&models.User{
+				Username: "admin",
+				Password: string(hash),
+				RealName: "系统管理员",
+				Role:     "admin",
+				Status:   "active",
+			})
+		}
 	}
 
 	// 创建示例数据源
